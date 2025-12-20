@@ -1,0 +1,145 @@
+apiVersion: promo-repo/v1
+kind: EnvironmentConfiguration
+metadata:
+  name: mobile-banking-prod
+  environment: prod
+  description: Production environment configuration
+  version: "1.0.0"
+
+namespace:
+  name: mobile-banking-prod
+  labels:
+    environment: prod
+    tier: production
+    compliance: pci-dss
+  annotations:
+    scheduler.alpha.kubernetes.io/defaultTolerations: '[{"key":"dedicated","operator":"Equal","value":"production","effect":"NoSchedule"}]'
+
+cluster:
+  name: prod-cluster
+  region: us-east-1
+  provider: aws
+  kubernetesVersion: "1.28"
+
+resourceQuotas:
+  requests.cpu: "200"
+  requests.memory: "400Gi"
+  limits.cpu: "400"
+  limits.memory: "800Gi"
+  persistentvolumeclaims: "100"
+  services: "100"
+  secrets: "200"
+  configmaps: "200"
+
+limitRanges:
+  default:
+    cpu: "500m"
+    memory: "512Mi"
+  defaultRequest:
+    cpu: "100m"
+    memory: "256Mi"
+  max:
+    cpu: "4"
+    memory: "8Gi"
+  min:
+    cpu: "50m"
+    memory: "64Mi"
+
+networkPolicies:
+  defaultDeny: true
+  allowedNamespaces:
+    - mobile-banking-prod
+    - observability
+    - istio-system
+  allowedExternalCIDRs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+
+serviceDefaults:
+  replicaCount: 3
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  domain: api.mobilebanking.com
+  tls:
+    enabled: true
+    secretName: prod-tls-secret
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+
+externalServices:
+  database:
+    host: prod-postgres.internal.bank.com
+    port: 5432
+    sslMode: require
+  redis:
+    host: prod-redis.internal.bank.com
+    port: 6379
+    tls: true
+  kafka:
+    brokers:
+      - prod-kafka-1.internal.bank.com:9093
+      - prod-kafka-2.internal.bank.com:9093
+      - prod-kafka-3.internal.bank.com:9093
+    securityProtocol: SASL_SSL
+
+secretManagement:
+  vaultPath: mobile-banking/prod
+  refreshInterval: 300s
+  
+monitoring:
+  prometheus:
+    enabled: true
+    scrapeInterval: 15s
+  alerting:
+    enabled: true
+    slackChannel: "#prod-alerts"
+    pagerDutyKey: prod-pagerduty-key
+
+logging:
+  level: INFO
+  format: json
+  retention: 90d
+
+compliance:
+  pciDss: true
+  gdpr: true
+  auditLogging: true
+  dataEncryption: true
+
+deploymentPolicy:
+  requireApproval: true
+  approvers:
+    - prod-deployers
+    - release-managers
+  deploymentWindow:
+    enabled: true
+    allowedDays:
+      - tuesday
+      - wednesday
+      - thursday
+    allowedHours:
+      start: "06:00"
+      end: "18:00"
+    timezone: America/New_York
+  changeFreeze:
+    enabled: false
+    startDate: ""
+    endDate: ""

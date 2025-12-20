@@ -1,0 +1,635 @@
+apiVersion: promo-repo/v1
+kind: ServiceDependencies
+metadata:
+  name: mobile-banking-service-dependencies
+  description: Service dependency graph for deployment ordering
+  version: "1.0.0"
+
+dependencyGraph:
+  config-server:
+    dependsOn: []
+    requiredBy:
+      - service-discovery
+      - api-gateway
+      - auth-service
+      - user-service
+    startupOrder: 1
+    
+  service-discovery:
+    dependsOn:
+      - config-server
+    requiredBy:
+      - api-gateway
+      - auth-service
+      - user-service
+      - account-service
+    startupOrder: 2
+    
+  api-gateway:
+    dependsOn:
+      - config-server
+      - service-discovery
+    requiredBy: []
+    startupOrder: 3
+    
+  auth-service:
+    dependsOn:
+      - config-server
+      - service-discovery
+    requiredBy:
+      - user-service
+      - account-service
+      - transaction-service
+      - payment-service
+      - card-service
+      - loan-service
+      - investment-service
+    startupOrder: 10
+    
+  oauth-service:
+    dependsOn:
+      - auth-service
+    requiredBy:
+      - sso-service
+    startupOrder: 11
+    
+  sso-service:
+    dependsOn:
+      - auth-service
+      - oauth-service
+    requiredBy: []
+    startupOrder: 12
+    
+  user-service:
+    dependsOn:
+      - auth-service
+      - config-server
+      - service-discovery
+    requiredBy:
+      - profile-service
+      - kyc-service
+      - account-service
+      - notification-service
+    startupOrder: 20
+    
+  profile-service:
+    dependsOn:
+      - user-service
+    requiredBy:
+      - kyc-service
+    startupOrder: 21
+    
+  kyc-service:
+    dependsOn:
+      - user-service
+      - profile-service
+      - document-service
+    requiredBy:
+      - account-service
+      - loan-service
+    startupOrder: 22
+    
+  document-service:
+    dependsOn:
+      - user-service
+    requiredBy:
+      - kyc-service
+      - loan-application-service
+    startupOrder: 23
+    
+  account-service:
+    dependsOn:
+      - auth-service
+      - user-service
+    requiredBy:
+      - balance-service
+      - statement-service
+      - transaction-service
+      - transfer-service
+      - card-service
+      - loan-service
+    startupOrder: 30
+    
+  balance-service:
+    dependsOn:
+      - account-service
+    requiredBy:
+      - transaction-service
+      - transfer-service
+    startupOrder: 31
+    
+  statement-service:
+    dependsOn:
+      - account-service
+      - transaction-history-service
+    requiredBy: []
+    startupOrder: 32
+    
+  account-aggregation-service:
+    dependsOn:
+      - account-service
+      - balance-service
+    requiredBy: []
+    startupOrder: 33
+    
+  transaction-service:
+    dependsOn:
+      - auth-service
+      - account-service
+      - balance-service
+    requiredBy:
+      - transaction-history-service
+      - payment-service
+      - transfer-service
+    startupOrder: 40
+    
+  transaction-history-service:
+    dependsOn:
+      - transaction-service
+    requiredBy:
+      - statement-service
+      - reporting-service
+    startupOrder: 41
+    
+  transaction-limits-service:
+    dependsOn:
+      - account-service
+    requiredBy:
+      - transaction-service
+      - payment-service
+      - transfer-service
+    startupOrder: 42
+    
+  scheduled-transaction-service:
+    dependsOn:
+      - transaction-service
+    requiredBy: []
+    startupOrder: 43
+    
+  payment-service:
+    dependsOn:
+      - auth-service
+      - account-service
+      - transaction-service
+    requiredBy:
+      - bill-payment-service
+      - p2p-payment-service
+      - international-payment-service
+    startupOrder: 50
+    
+  payment-gateway-service:
+    dependsOn:
+      - payment-service
+    requiredBy:
+      - bill-payment-service
+      - international-payment-service
+    startupOrder: 51
+    
+  bill-payment-service:
+    dependsOn:
+      - payment-service
+      - payment-gateway-service
+    requiredBy: []
+    startupOrder: 52
+    
+  p2p-payment-service:
+    dependsOn:
+      - payment-service
+      - user-service
+    requiredBy: []
+    startupOrder: 53
+    
+  international-payment-service:
+    dependsOn:
+      - payment-service
+      - payment-gateway-service
+    requiredBy: []
+    startupOrder: 54
+    
+  transfer-service:
+    dependsOn:
+      - auth-service
+      - account-service
+      - balance-service
+      - transaction-service
+    requiredBy:
+      - internal-transfer-service
+      - external-transfer-service
+      - wire-transfer-service
+    startupOrder: 60
+    
+  internal-transfer-service:
+    dependsOn:
+      - transfer-service
+    requiredBy: []
+    startupOrder: 61
+    
+  external-transfer-service:
+    dependsOn:
+      - transfer-service
+    requiredBy: []
+    startupOrder: 62
+    
+  wire-transfer-service:
+    dependsOn:
+      - transfer-service
+      - compliance-service
+    requiredBy: []
+    startupOrder: 63
+    
+  card-service:
+    dependsOn:
+      - auth-service
+      - account-service
+    requiredBy:
+      - card-activation-service
+      - card-limits-service
+      - virtual-card-service
+    startupOrder: 70
+    
+  card-activation-service:
+    dependsOn:
+      - card-service
+    requiredBy: []
+    startupOrder: 71
+    
+  card-limits-service:
+    dependsOn:
+      - card-service
+    requiredBy: []
+    startupOrder: 72
+    
+  virtual-card-service:
+    dependsOn:
+      - card-service
+    requiredBy: []
+    startupOrder: 73
+    
+  loan-service:
+    dependsOn:
+      - auth-service
+      - account-service
+      - kyc-service
+    requiredBy:
+      - loan-application-service
+      - loan-disbursement-service
+      - loan-repayment-service
+    startupOrder: 80
+    
+  loan-application-service:
+    dependsOn:
+      - loan-service
+      - credit-score-service
+      - document-service
+    requiredBy:
+      - loan-disbursement-service
+    startupOrder: 81
+    
+  loan-disbursement-service:
+    dependsOn:
+      - loan-service
+      - loan-application-service
+      - account-service
+    requiredBy: []
+    startupOrder: 82
+    
+  loan-repayment-service:
+    dependsOn:
+      - loan-service
+      - account-service
+      - transaction-service
+    requiredBy: []
+    startupOrder: 83
+    
+  credit-score-service:
+    dependsOn:
+      - user-service
+    requiredBy:
+      - loan-application-service
+      - risk-assessment-service
+    startupOrder: 84
+    
+  investment-service:
+    dependsOn:
+      - auth-service
+      - account-service
+    requiredBy:
+      - portfolio-service
+      - mutual-fund-service
+      - stock-trading-service
+    startupOrder: 90
+    
+  portfolio-service:
+    dependsOn:
+      - investment-service
+    requiredBy: []
+    startupOrder: 91
+    
+  mutual-fund-service:
+    dependsOn:
+      - investment-service
+      - portfolio-service
+    requiredBy: []
+    startupOrder: 92
+    
+  stock-trading-service:
+    dependsOn:
+      - investment-service
+      - portfolio-service
+    requiredBy: []
+    startupOrder: 93
+    
+  notification-service:
+    dependsOn:
+      - user-service
+    requiredBy:
+      - push-notification-service
+      - sms-service
+      - email-service
+    startupOrder: 100
+    
+  push-notification-service:
+    dependsOn:
+      - notification-service
+    requiredBy: []
+    startupOrder: 101
+    
+  sms-service:
+    dependsOn:
+      - notification-service
+    requiredBy: []
+    startupOrder: 102
+    
+  email-service:
+    dependsOn:
+      - notification-service
+    requiredBy: []
+    startupOrder: 103
+    
+  fraud-detection-service:
+    dependsOn:
+      - transaction-service
+      - user-service
+    requiredBy:
+      - risk-assessment-service
+    startupOrder: 110
+    
+  risk-assessment-service:
+    dependsOn:
+      - fraud-detection-service
+      - credit-score-service
+    requiredBy:
+      - loan-application-service
+      - transaction-limits-service
+    startupOrder: 111
+    
+  device-management-service:
+    dependsOn:
+      - user-service
+      - auth-service
+    requiredBy:
+      - session-management-service
+    startupOrder: 112
+    
+  session-management-service:
+    dependsOn:
+      - auth-service
+      - device-management-service
+    requiredBy: []
+    startupOrder: 113
+    
+  reporting-service:
+    dependsOn:
+      - transaction-history-service
+      - account-service
+    requiredBy:
+      - analytics-service
+    startupOrder: 120
+    
+  analytics-service:
+    dependsOn:
+      - reporting-service
+    requiredBy: []
+    startupOrder: 121
+    
+  audit-service:
+    dependsOn:
+      - config-server
+    requiredBy:
+      - compliance-service
+    startupOrder: 122
+    
+  compliance-service:
+    dependsOn:
+      - audit-service
+      - transaction-service
+    requiredBy:
+      - wire-transfer-service
+      - regulatory-reporting-service
+    startupOrder: 123
+    
+  core-banking-adapter:
+    dependsOn:
+      - config-server
+    requiredBy:
+      - account-service
+      - transaction-service
+    startupOrder: 130
+    
+  payment-network-adapter:
+    dependsOn:
+      - config-server
+    requiredBy:
+      - payment-gateway-service
+      - external-transfer-service
+    startupOrder: 131
+    
+  credit-bureau-adapter:
+    dependsOn:
+      - config-server
+    requiredBy:
+      - credit-score-service
+    startupOrder: 132
+    
+  regulatory-reporting-service:
+    dependsOn:
+      - compliance-service
+      - reporting-service
+    requiredBy: []
+    startupOrder: 133
+
+deploymentPhases:
+  - name: infrastructure
+    description: Core infrastructure services
+    parallel: false
+    services:
+      - config-server
+      - service-discovery
+      - api-gateway
+      
+  - name: adapters
+    description: External system adapters
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - infrastructure
+    services:
+      - core-banking-adapter
+      - payment-network-adapter
+      - credit-bureau-adapter
+      
+  - name: security
+    description: Authentication and security services
+    parallel: true
+    maxParallel: 3
+    dependsOn:
+      - infrastructure
+    services:
+      - auth-service
+      - oauth-service
+      - sso-service
+      - audit-service
+      
+  - name: user-core
+    description: Core user management services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - security
+    services:
+      - user-service
+      - profile-service
+      - document-service
+      - device-management-service
+      - session-management-service
+      
+  - name: compliance
+    description: Compliance and KYC services
+    parallel: true
+    maxParallel: 3
+    dependsOn:
+      - user-core
+    services:
+      - kyc-service
+      - compliance-service
+      - credit-score-service
+      
+  - name: accounts
+    description: Account management services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - user-core
+      - compliance
+    services:
+      - account-service
+      - balance-service
+      - statement-service
+      - account-aggregation-service
+      
+  - name: transactions
+    description: Transaction processing services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - accounts
+    services:
+      - transaction-service
+      - transaction-history-service
+      - transaction-limits-service
+      - scheduled-transaction-service
+      
+  - name: payments
+    description: Payment services
+    parallel: true
+    maxParallel: 5
+    dependsOn:
+      - transactions
+    services:
+      - payment-service
+      - payment-gateway-service
+      - bill-payment-service
+      - p2p-payment-service
+      - international-payment-service
+      
+  - name: transfers
+    description: Transfer services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - transactions
+    services:
+      - transfer-service
+      - internal-transfer-service
+      - external-transfer-service
+      - wire-transfer-service
+      
+  - name: cards
+    description: Card management services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - accounts
+    services:
+      - card-service
+      - card-activation-service
+      - card-limits-service
+      - virtual-card-service
+      
+  - name: lending
+    description: Loan and credit services
+    parallel: true
+    maxParallel: 5
+    dependsOn:
+      - accounts
+      - compliance
+    services:
+      - loan-service
+      - loan-application-service
+      - loan-disbursement-service
+      - loan-repayment-service
+      
+  - name: investments
+    description: Investment services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - accounts
+    services:
+      - investment-service
+      - portfolio-service
+      - mutual-fund-service
+      - stock-trading-service
+      
+  - name: security-advanced
+    description: Advanced security services
+    parallel: true
+    maxParallel: 2
+    dependsOn:
+      - transactions
+    services:
+      - fraud-detection-service
+      - risk-assessment-service
+      
+  - name: notifications
+    description: Notification services
+    parallel: true
+    maxParallel: 4
+    dependsOn:
+      - user-core
+    services:
+      - notification-service
+      - push-notification-service
+      - sms-service
+      - email-service
+      
+  - name: reporting
+    description: Reporting and analytics services
+    parallel: true
+    maxParallel: 3
+    dependsOn:
+      - transactions
+    services:
+      - reporting-service
+      - analytics-service
+      - regulatory-reporting-service

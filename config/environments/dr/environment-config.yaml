@@ -1,0 +1,128 @@
+apiVersion: promo-repo/v1
+kind: EnvironmentConfiguration
+metadata:
+  name: mobile-banking-dr
+  environment: dr
+  description: Disaster Recovery environment configuration
+  version: "1.0.0"
+
+namespace:
+  name: mobile-banking-dr
+  labels:
+    environment: dr
+    tier: production
+    compliance: pci-dss
+  annotations:
+    scheduler.alpha.kubernetes.io/defaultTolerations: '[{"key":"dedicated","operator":"Equal","value":"production","effect":"NoSchedule"}]'
+
+cluster:
+  name: dr-cluster
+  region: us-west-2
+  provider: aws
+  kubernetesVersion: "1.28"
+
+resourceQuotas:
+  requests.cpu: "200"
+  requests.memory: "400Gi"
+  limits.cpu: "400"
+  limits.memory: "800Gi"
+  persistentvolumeclaims: "100"
+  services: "100"
+  secrets: "200"
+  configmaps: "200"
+
+serviceDefaults:
+  replicaCount: 3
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  domain: dr-api.mobilebanking.com
+  tls:
+    enabled: true
+    secretName: dr-tls-secret
+
+externalServices:
+  database:
+    host: dr-postgres.internal.bank.com
+    port: 5432
+    sslMode: require
+  redis:
+    host: dr-redis.internal.bank.com
+    port: 6379
+    tls: true
+  kafka:
+    brokers:
+      - dr-kafka-1.internal.bank.com:9093
+      - dr-kafka-2.internal.bank.com:9093
+      - dr-kafka-3.internal.bank.com:9093
+    securityProtocol: SASL_SSL
+
+secretManagement:
+  vaultPath: mobile-banking/dr
+  refreshInterval: 300s
+
+monitoring:
+  prometheus:
+    enabled: true
+    scrapeInterval: 15s
+  alerting:
+    enabled: true
+    slackChannel: "#dr-alerts"
+    pagerDutyKey: dr-pagerduty-key
+
+logging:
+  level: INFO
+  format: json
+  retention: 90d
+
+compliance:
+  pciDss: true
+  gdpr: true
+  auditLogging: true
+  dataEncryption: true
+
+disasterRecovery:
+  syncFromProd: true
+  syncInterval: 300s
+  rpo: 15m
+  rto: 1h
+  failoverMode: manual
+  healthCheckInterval: 60s
+  
+deploymentPolicy:
+  requireApproval: true
+  approvers:
+    - prod-deployers
+    - release-managers
+    - dr-team
+  deploymentWindow:
+    enabled: true
+    allowedDays:
+      - tuesday
+      - wednesday
+      - thursday
+    allowedHours:
+      start: "06:00"
+      end: "18:00"
+    timezone: America/New_York
+
+drTestingSchedule:
+  enabled: true
+  frequency: quarterly
+  lastTest: "2025-09-15"
+  nextTest: "2025-12-15"

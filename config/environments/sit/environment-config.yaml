@@ -1,0 +1,90 @@
+apiVersion: promo-repo/v1
+kind: EnvironmentConfiguration
+metadata:
+  name: mobile-banking-sit
+  environment: sit
+  description: System Integration Testing environment configuration
+  version: "1.0.0"
+
+namespace:
+  name: mobile-banking-sit
+  labels:
+    environment: sit
+    tier: testing
+
+cluster:
+  name: sit-cluster
+  region: us-east-1
+  provider: aws
+  kubernetesVersion: "1.28"
+
+resourceQuotas:
+  requests.cpu: "100"
+  requests.memory: "200Gi"
+  limits.cpu: "200"
+  limits.memory: "400Gi"
+  persistentvolumeclaims: "75"
+  services: "100"
+  secrets: "150"
+  configmaps: "150"
+
+serviceDefaults:
+  replicaCount: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 150m
+      memory: 384Mi
+    limits:
+      cpu: 750m
+      memory: 768Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  domain: sit-api.mobilebanking.internal
+  tls:
+    enabled: true
+    secretName: sit-tls-secret
+
+externalServices:
+  database:
+    host: sit-postgres.internal.bank.com
+    port: 5432
+    sslMode: require
+  redis:
+    host: sit-redis.internal.bank.com
+    port: 6379
+    tls: true
+  kafka:
+    brokers:
+      - sit-kafka.internal.bank.com:9093
+    securityProtocol: SASL_SSL
+
+secretManagement:
+  vaultPath: mobile-banking/sit
+  refreshInterval: 120s
+
+monitoring:
+  prometheus:
+    enabled: true
+    scrapeInterval: 30s
+  alerting:
+    enabled: true
+    slackChannel: "#sit-alerts"
+
+logging:
+  level: INFO
+  format: json
+  retention: 14d
+
+deploymentPolicy:
+  requireApproval: false
+  deploymentWindow:
+    enabled: false

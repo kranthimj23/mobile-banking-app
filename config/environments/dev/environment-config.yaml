@@ -1,0 +1,85 @@
+apiVersion: promo-repo/v1
+kind: EnvironmentConfiguration
+metadata:
+  name: mobile-banking-dev
+  environment: dev
+  description: Development environment configuration
+  version: "1.0.0"
+
+namespace:
+  name: mobile-banking-dev
+  labels:
+    environment: dev
+    tier: development
+
+cluster:
+  name: dev-cluster
+  region: us-east-1
+  provider: aws
+  kubernetesVersion: "1.28"
+
+resourceQuotas:
+  requests.cpu: "50"
+  requests.memory: "100Gi"
+  limits.cpu: "100"
+  limits.memory: "200Gi"
+  persistentvolumeclaims: "50"
+  services: "100"
+  secrets: "100"
+  configmaps: "100"
+
+serviceDefaults:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  domain: dev-api.mobilebanking.internal
+  tls:
+    enabled: false
+
+externalServices:
+  database:
+    host: dev-postgres.internal.bank.com
+    port: 5432
+    sslMode: disable
+  redis:
+    host: dev-redis.internal.bank.com
+    port: 6379
+    tls: false
+  kafka:
+    brokers:
+      - dev-kafka.internal.bank.com:9092
+    securityProtocol: PLAINTEXT
+
+secretManagement:
+  vaultPath: mobile-banking/dev
+  refreshInterval: 60s
+
+monitoring:
+  prometheus:
+    enabled: true
+    scrapeInterval: 30s
+  alerting:
+    enabled: false
+
+logging:
+  level: DEBUG
+  format: json
+  retention: 7d
+
+deploymentPolicy:
+  requireApproval: false
+  deploymentWindow:
+    enabled: false

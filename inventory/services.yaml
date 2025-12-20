@@ -1,0 +1,684 @@
+apiVersion: promo-repo/v1
+kind: ServiceInventory
+metadata:
+  name: mobile-banking-services
+  description: Complete inventory of all mobile banking microservices
+  version: "1.0.0"
+  lastUpdated: "2025-12-20"
+  maintainers:
+    - name: DevOps Team
+      email: devops@mobilebanking.com
+
+categories:
+  - name: infrastructure
+    description: Core infrastructure services
+    services:
+      - config-server
+      - service-discovery
+      - api-gateway
+      
+  - name: authentication
+    description: Authentication and authorization services
+    services:
+      - auth-service
+      - oauth-service
+      - sso-service
+      
+  - name: user-management
+    description: User and profile management services
+    services:
+      - user-service
+      - profile-service
+      - kyc-service
+      - document-service
+      
+  - name: account-management
+    description: Account and balance management services
+    services:
+      - account-service
+      - balance-service
+      - statement-service
+      - account-aggregation-service
+      
+  - name: transactions
+    description: Transaction processing services
+    services:
+      - transaction-service
+      - transaction-history-service
+      - transaction-limits-service
+      - scheduled-transaction-service
+      
+  - name: payments
+    description: Payment processing services
+    services:
+      - payment-service
+      - payment-gateway-service
+      - bill-payment-service
+      - p2p-payment-service
+      - international-payment-service
+      
+  - name: transfers
+    description: Fund transfer services
+    services:
+      - transfer-service
+      - internal-transfer-service
+      - external-transfer-service
+      - wire-transfer-service
+      
+  - name: cards
+    description: Card management services
+    services:
+      - card-service
+      - card-activation-service
+      - card-limits-service
+      - virtual-card-service
+      
+  - name: loans
+    description: Loan and credit services
+    services:
+      - loan-service
+      - loan-application-service
+      - loan-disbursement-service
+      - loan-repayment-service
+      - credit-score-service
+      
+  - name: investments
+    description: Investment and wealth management services
+    services:
+      - investment-service
+      - portfolio-service
+      - mutual-fund-service
+      - stock-trading-service
+      
+  - name: notifications
+    description: Notification and communication services
+    services:
+      - notification-service
+      - push-notification-service
+      - sms-service
+      - email-service
+      
+  - name: security
+    description: Security and fraud prevention services
+    services:
+      - fraud-detection-service
+      - risk-assessment-service
+      - device-management-service
+      - session-management-service
+      
+  - name: reporting
+    description: Reporting and analytics services
+    services:
+      - reporting-service
+      - analytics-service
+      - audit-service
+      - compliance-service
+      
+  - name: integration
+    description: External integration services
+    services:
+      - core-banking-adapter
+      - payment-network-adapter
+      - credit-bureau-adapter
+      - regulatory-reporting-service
+
+services:
+  - name: config-server
+    repository: https://github.com/mobilebanking/config-server.git
+    branch: main
+    helmPath: helm
+    category: infrastructure
+    priority: 1
+    enabled: true
+    description: Centralized configuration server
+    team: platform
+    
+  - name: service-discovery
+    repository: https://github.com/mobilebanking/service-discovery.git
+    branch: main
+    helmPath: helm
+    category: infrastructure
+    priority: 2
+    enabled: true
+    description: Service discovery and registration
+    team: platform
+    
+  - name: api-gateway
+    repository: https://github.com/mobilebanking/api-gateway.git
+    branch: main
+    helmPath: helm
+    category: infrastructure
+    priority: 3
+    enabled: true
+    description: API gateway and routing
+    team: platform
+    
+  - name: auth-service
+    repository: https://github.com/mobilebanking/auth-service.git
+    branch: main
+    helmPath: helm
+    category: authentication
+    priority: 10
+    enabled: true
+    description: Authentication service
+    team: security
+    
+  - name: oauth-service
+    repository: https://github.com/mobilebanking/oauth-service.git
+    branch: main
+    helmPath: helm
+    category: authentication
+    priority: 11
+    enabled: true
+    description: OAuth 2.0 authorization server
+    team: security
+    
+  - name: sso-service
+    repository: https://github.com/mobilebanking/sso-service.git
+    branch: main
+    helmPath: helm
+    category: authentication
+    priority: 12
+    enabled: true
+    description: Single sign-on service
+    team: security
+    
+  - name: user-service
+    repository: https://github.com/mobilebanking/user-service.git
+    branch: main
+    helmPath: helm
+    category: user-management
+    priority: 20
+    enabled: true
+    description: User management service
+    team: customer
+    
+  - name: profile-service
+    repository: https://github.com/mobilebanking/profile-service.git
+    branch: main
+    helmPath: helm
+    category: user-management
+    priority: 21
+    enabled: true
+    description: User profile management
+    team: customer
+    
+  - name: kyc-service
+    repository: https://github.com/mobilebanking/kyc-service.git
+    branch: main
+    helmPath: helm
+    category: user-management
+    priority: 22
+    enabled: true
+    description: Know Your Customer verification
+    team: compliance
+    
+  - name: document-service
+    repository: https://github.com/mobilebanking/document-service.git
+    branch: main
+    helmPath: helm
+    category: user-management
+    priority: 23
+    enabled: true
+    description: Document management service
+    team: customer
+    
+  - name: account-service
+    repository: https://github.com/mobilebanking/account-service.git
+    branch: main
+    helmPath: helm
+    category: account-management
+    priority: 30
+    enabled: true
+    description: Account management service
+    team: accounts
+    
+  - name: balance-service
+    repository: https://github.com/mobilebanking/balance-service.git
+    branch: main
+    helmPath: helm
+    category: account-management
+    priority: 31
+    enabled: true
+    description: Balance inquiry service
+    team: accounts
+    
+  - name: statement-service
+    repository: https://github.com/mobilebanking/statement-service.git
+    branch: main
+    helmPath: helm
+    category: account-management
+    priority: 32
+    enabled: true
+    description: Account statement service
+    team: accounts
+    
+  - name: account-aggregation-service
+    repository: https://github.com/mobilebanking/account-aggregation-service.git
+    branch: main
+    helmPath: helm
+    category: account-management
+    priority: 33
+    enabled: true
+    description: Multi-bank account aggregation
+    team: accounts
+    
+  - name: transaction-service
+    repository: https://github.com/mobilebanking/transaction-service.git
+    branch: main
+    helmPath: helm
+    category: transactions
+    priority: 40
+    enabled: true
+    description: Transaction processing service
+    team: transactions
+    
+  - name: transaction-history-service
+    repository: https://github.com/mobilebanking/transaction-history-service.git
+    branch: main
+    helmPath: helm
+    category: transactions
+    priority: 41
+    enabled: true
+    description: Transaction history service
+    team: transactions
+    
+  - name: transaction-limits-service
+    repository: https://github.com/mobilebanking/transaction-limits-service.git
+    branch: main
+    helmPath: helm
+    category: transactions
+    priority: 42
+    enabled: true
+    description: Transaction limits management
+    team: transactions
+    
+  - name: scheduled-transaction-service
+    repository: https://github.com/mobilebanking/scheduled-transaction-service.git
+    branch: main
+    helmPath: helm
+    category: transactions
+    priority: 43
+    enabled: true
+    description: Scheduled and recurring transactions
+    team: transactions
+    
+  - name: payment-service
+    repository: https://github.com/mobilebanking/payment-service.git
+    branch: main
+    helmPath: helm
+    category: payments
+    priority: 50
+    enabled: true
+    description: Payment processing service
+    team: payments
+    
+  - name: payment-gateway-service
+    repository: https://github.com/mobilebanking/payment-gateway-service.git
+    branch: main
+    helmPath: helm
+    category: payments
+    priority: 51
+    enabled: true
+    description: Payment gateway integration
+    team: payments
+    
+  - name: bill-payment-service
+    repository: https://github.com/mobilebanking/bill-payment-service.git
+    branch: main
+    helmPath: helm
+    category: payments
+    priority: 52
+    enabled: true
+    description: Bill payment service
+    team: payments
+    
+  - name: p2p-payment-service
+    repository: https://github.com/mobilebanking/p2p-payment-service.git
+    branch: main
+    helmPath: helm
+    category: payments
+    priority: 53
+    enabled: true
+    description: Person-to-person payments
+    team: payments
+    
+  - name: international-payment-service
+    repository: https://github.com/mobilebanking/international-payment-service.git
+    branch: main
+    helmPath: helm
+    category: payments
+    priority: 54
+    enabled: true
+    description: International payment processing
+    team: payments
+    
+  - name: transfer-service
+    repository: https://github.com/mobilebanking/transfer-service.git
+    branch: main
+    helmPath: helm
+    category: transfers
+    priority: 60
+    enabled: true
+    description: Fund transfer service
+    team: transfers
+    
+  - name: internal-transfer-service
+    repository: https://github.com/mobilebanking/internal-transfer-service.git
+    branch: main
+    helmPath: helm
+    category: transfers
+    priority: 61
+    enabled: true
+    description: Internal account transfers
+    team: transfers
+    
+  - name: external-transfer-service
+    repository: https://github.com/mobilebanking/external-transfer-service.git
+    branch: main
+    helmPath: helm
+    category: transfers
+    priority: 62
+    enabled: true
+    description: External bank transfers
+    team: transfers
+    
+  - name: wire-transfer-service
+    repository: https://github.com/mobilebanking/wire-transfer-service.git
+    branch: main
+    helmPath: helm
+    category: transfers
+    priority: 63
+    enabled: true
+    description: Wire transfer processing
+    team: transfers
+    
+  - name: card-service
+    repository: https://github.com/mobilebanking/card-service.git
+    branch: main
+    helmPath: helm
+    category: cards
+    priority: 70
+    enabled: true
+    description: Card management service
+    team: cards
+    
+  - name: card-activation-service
+    repository: https://github.com/mobilebanking/card-activation-service.git
+    branch: main
+    helmPath: helm
+    category: cards
+    priority: 71
+    enabled: true
+    description: Card activation service
+    team: cards
+    
+  - name: card-limits-service
+    repository: https://github.com/mobilebanking/card-limits-service.git
+    branch: main
+    helmPath: helm
+    category: cards
+    priority: 72
+    enabled: true
+    description: Card limits management
+    team: cards
+    
+  - name: virtual-card-service
+    repository: https://github.com/mobilebanking/virtual-card-service.git
+    branch: main
+    helmPath: helm
+    category: cards
+    priority: 73
+    enabled: true
+    description: Virtual card generation
+    team: cards
+    
+  - name: loan-service
+    repository: https://github.com/mobilebanking/loan-service.git
+    branch: main
+    helmPath: helm
+    category: loans
+    priority: 80
+    enabled: true
+    description: Loan management service
+    team: lending
+    
+  - name: loan-application-service
+    repository: https://github.com/mobilebanking/loan-application-service.git
+    branch: main
+    helmPath: helm
+    category: loans
+    priority: 81
+    enabled: true
+    description: Loan application processing
+    team: lending
+    
+  - name: loan-disbursement-service
+    repository: https://github.com/mobilebanking/loan-disbursement-service.git
+    branch: main
+    helmPath: helm
+    category: loans
+    priority: 82
+    enabled: true
+    description: Loan disbursement service
+    team: lending
+    
+  - name: loan-repayment-service
+    repository: https://github.com/mobilebanking/loan-repayment-service.git
+    branch: main
+    helmPath: helm
+    category: loans
+    priority: 83
+    enabled: true
+    description: Loan repayment processing
+    team: lending
+    
+  - name: credit-score-service
+    repository: https://github.com/mobilebanking/credit-score-service.git
+    branch: main
+    helmPath: helm
+    category: loans
+    priority: 84
+    enabled: true
+    description: Credit score calculation
+    team: lending
+    
+  - name: investment-service
+    repository: https://github.com/mobilebanking/investment-service.git
+    branch: main
+    helmPath: helm
+    category: investments
+    priority: 90
+    enabled: true
+    description: Investment management service
+    team: wealth
+    
+  - name: portfolio-service
+    repository: https://github.com/mobilebanking/portfolio-service.git
+    branch: main
+    helmPath: helm
+    category: investments
+    priority: 91
+    enabled: true
+    description: Portfolio management service
+    team: wealth
+    
+  - name: mutual-fund-service
+    repository: https://github.com/mobilebanking/mutual-fund-service.git
+    branch: main
+    helmPath: helm
+    category: investments
+    priority: 92
+    enabled: true
+    description: Mutual fund trading service
+    team: wealth
+    
+  - name: stock-trading-service
+    repository: https://github.com/mobilebanking/stock-trading-service.git
+    branch: main
+    helmPath: helm
+    category: investments
+    priority: 93
+    enabled: true
+    description: Stock trading service
+    team: wealth
+    
+  - name: notification-service
+    repository: https://github.com/mobilebanking/notification-service.git
+    branch: main
+    helmPath: helm
+    category: notifications
+    priority: 100
+    enabled: true
+    description: Notification orchestration service
+    team: communications
+    
+  - name: push-notification-service
+    repository: https://github.com/mobilebanking/push-notification-service.git
+    branch: main
+    helmPath: helm
+    category: notifications
+    priority: 101
+    enabled: true
+    description: Push notification service
+    team: communications
+    
+  - name: sms-service
+    repository: https://github.com/mobilebanking/sms-service.git
+    branch: main
+    helmPath: helm
+    category: notifications
+    priority: 102
+    enabled: true
+    description: SMS notification service
+    team: communications
+    
+  - name: email-service
+    repository: https://github.com/mobilebanking/email-service.git
+    branch: main
+    helmPath: helm
+    category: notifications
+    priority: 103
+    enabled: true
+    description: Email notification service
+    team: communications
+    
+  - name: fraud-detection-service
+    repository: https://github.com/mobilebanking/fraud-detection-service.git
+    branch: main
+    helmPath: helm
+    category: security
+    priority: 110
+    enabled: true
+    description: Fraud detection service
+    team: security
+    
+  - name: risk-assessment-service
+    repository: https://github.com/mobilebanking/risk-assessment-service.git
+    branch: main
+    helmPath: helm
+    category: security
+    priority: 111
+    enabled: true
+    description: Risk assessment service
+    team: security
+    
+  - name: device-management-service
+    repository: https://github.com/mobilebanking/device-management-service.git
+    branch: main
+    helmPath: helm
+    category: security
+    priority: 112
+    enabled: true
+    description: Device management service
+    team: security
+    
+  - name: session-management-service
+    repository: https://github.com/mobilebanking/session-management-service.git
+    branch: main
+    helmPath: helm
+    category: security
+    priority: 113
+    enabled: true
+    description: Session management service
+    team: security
+    
+  - name: reporting-service
+    repository: https://github.com/mobilebanking/reporting-service.git
+    branch: main
+    helmPath: helm
+    category: reporting
+    priority: 120
+    enabled: true
+    description: Reporting service
+    team: analytics
+    
+  - name: analytics-service
+    repository: https://github.com/mobilebanking/analytics-service.git
+    branch: main
+    helmPath: helm
+    category: reporting
+    priority: 121
+    enabled: true
+    description: Analytics service
+    team: analytics
+    
+  - name: audit-service
+    repository: https://github.com/mobilebanking/audit-service.git
+    branch: main
+    helmPath: helm
+    category: reporting
+    priority: 122
+    enabled: true
+    description: Audit logging service
+    team: compliance
+    
+  - name: compliance-service
+    repository: https://github.com/mobilebanking/compliance-service.git
+    branch: main
+    helmPath: helm
+    category: reporting
+    priority: 123
+    enabled: true
+    description: Compliance reporting service
+    team: compliance
+    
+  - name: core-banking-adapter
+    repository: https://github.com/mobilebanking/core-banking-adapter.git
+    branch: main
+    helmPath: helm
+    category: integration
+    priority: 130
+    enabled: true
+    description: Core banking system adapter
+    team: integration
+    
+  - name: payment-network-adapter
+    repository: https://github.com/mobilebanking/payment-network-adapter.git
+    branch: main
+    helmPath: helm
+    category: integration
+    priority: 131
+    enabled: true
+    description: Payment network adapter
+    team: integration
+    
+  - name: credit-bureau-adapter
+    repository: https://github.com/mobilebanking/credit-bureau-adapter.git
+    branch: main
+    helmPath: helm
+    category: integration
+    priority: 132
+    enabled: true
+    description: Credit bureau integration
+    team: integration
+    
+  - name: regulatory-reporting-service
+    repository: https://github.com/mobilebanking/regulatory-reporting-service.git
+    branch: main
+    helmPath: helm
+    category: integration
+    priority: 133
+    enabled: true
+    description: Regulatory reporting service
+    team: compliance

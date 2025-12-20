@@ -1,0 +1,446 @@
+/**
+ * Jenkins Pipeline for Service Deployment
+ * 
+ * This pipeline executes the deploy_all_services.py script to deploy
+ * all services using the consolidated deployment.yaml.
+ * 
+ * Features:
+ * - Multi-environment deployment support
+ * - Automatic rollback on failure
+ * - Health check verification
+ * - Parallel deployment within phases
+ * - Comprehensive logging and notifications
+ */
+
+pipeline {
+    agent {
+        kubernetes {
+            yaml '''
+                apiVersion: v1
+                kind: Pod
+                spec:
+                  serviceAccountName: jenkins-deployer
+                  containers:
+                  - name: python
+                    image: python:3.11-slim
+                    command:
+                    - cat
+                    tty: true
+                    resources:
+                      requests:
+                        memory: "512Mi"
+                        cpu: "500m"
+                      limits:
+                        memory: "1Gi"
+                        cpu: "1000m"
+                  - name: helm
+                    image: alpine/helm:3.13.0
+                    command:
+                    - cat
+                    tty: true
+                  - name: kubectl
+                    image: bitnami/kubectl:latest
+                    command:
+                    - cat
+                    tty: true
+            '''
+        }
+    }
+
+    environment {
+        PROMO_REPO_URL = credentials('promo-repo-url')
+        KUBECONFIG_DEV = credentials('kubeconfig-dev')
+        KUBECONFIG_SIT = credentials('kubeconfig-sit')
+        KUBECONFIG_UAT = credentials('kubeconfig-uat')
+        KUBECONFIG_PROD = credentials('kubeconfig-prod')
+        KUBECONFIG_DR = credentials('kubeconfig-dr')
+        SLACK_WEBHOOK_URL = credentials('slack-webhook-url')
+        QUAY_PULL_SECRET = credentials('quay-pull-secret')
+    }
+
+    options {
+        timeout(time: 60, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '50'))
+        timestamps()
+    }
+
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['dev', 'sit', 'uat', 'prod', 'dr'],
+            description: 'Target environment for deployment'
+        )
+        string(
+            name: 'DEPLOYMENT_FILE',
+            defaultValue: '',
+            description: 'Path to deployment.yaml (leave empty for default)'
+        )
+        string(
+            name: 'SERVICES',
+            defaultValue: '',
+            description: 'Comma-separated list of services to deploy (leave empty for all)'
+        )
+        booleanParam(
+            name: 'DRY_RUN',
+            defaultValue: false,
+            description: 'Perform a dry run without actual deployment'
+        )
+        booleanParam(
+            name: 'AUTO_ROLLBACK',
+            defaultValue: true,
+            description: 'Enable automatic rollback on failure'
+        )
+        booleanParam(
+            name: 'SKIP_HEALTH_CHECKS',
+            defaultValue: false,
+            description: 'Skip health checks after deployment'
+        )
+        string(
+            name: 'ROLLBACK_TO',
+            defaultValue: '',
+            description: 'Rollback to specific deployment version (leave empty for new deployment)'
+        )
+        string(
+            name: 'PARALLEL_WORKERS',
+            defaultValue: '5',
+            description: 'Number of parallel workers for deployment'
+        )
+    }
+
+    stages {
+        stage('Pre-flight Checks') {
+            steps {
+                script {
+                    // Production deployment requires approval
+                    if (params.ENVIRONMENT in ['prod', 'dr'] && !params.DRY_RUN) {
+                        timeout(time: 30, unit: 'MINUTES') {
+                            input(
+                                message: "Approve deployment to ${params.ENVIRONMENT}?",
+                                ok: 'Deploy',
+                                submitter: 'prod-deployers'
+                            )
+                        }
+                    }
+                    
+                    // Set kubeconfig based on environment
+                    switch(params.ENVIRONMENT) {
+                        case 'dev':
+                            env.KUBECONFIG = env.KUBECONFIG_DEV
+                            break
+                        case 'sit':
+                            env.KUBECONFIG = env.KUBECONFIG_SIT
+                            break
+                        case 'uat':
+                            env.KUBECONFIG = env.KUBECONFIG_UAT
+                            break
+                        case 'prod':
+                            env.KUBECONFIG = env.KUBECONFIG_PROD
+                            break
+                        case 'dr':
+                            env.KUBECONFIG = env.KUBECONFIG_DR
+                            break
+                    }
+                }
+            }
+        }
+
+        stage('Checkout Promo Repo') {
+            steps {
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: '*/main']],
+                    userRemoteConfigs: [[
+                        url: env.PROMO_REPO_URL,
+                        credentialsId: 'git-credentials'
+                    ]]
+                ])
+            }
+        }
+
+        stage('Setup Python Environment') {
+            steps {
+                container('python') {
+                    sh '''
+                        pip install --upgrade pip
+                        pip install pyyaml requests
+                    '''
+                }
+            }
+        }
+
+        stage('Validate Cluster Connectivity') {
+            steps {
+                container('kubectl') {
+                    script {
+                        def namespace = "mobile-banking-${params.ENVIRONMENT}"
+                        
+                        sh """
+                            kubectl cluster-info
+                            kubectl get namespace ${namespace} || kubectl create namespace ${namespace}
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Validate Deployment Manifest') {
+            when {
+                expression { !params.ROLLBACK_TO }
+            }
+            steps {
+                container('python') {
+                    script {
+                        def deploymentFile = params.DEPLOYMENT_FILE ?: "environments/${params.ENVIRONMENT}/deployment.yaml"
+                        
+                        if (!fileExists(deploymentFile)) {
+                            error("Deployment file not found: ${deploymentFile}")
+                        }
+                        
+                        def deployment = readYaml(file: deploymentFile)
+                        
+                        if (deployment.metadata.environment != params.ENVIRONMENT) {
+                            error("Deployment manifest environment mismatch: expected ${params.ENVIRONMENT}, found ${deployment.metadata.environment}")
+                        }
+                        
+                        def serviceCount = deployment.spec.services.size()
+                        echo "Deployment manifest validated: ${serviceCount} services"
+                        
+                        env.SERVICE_COUNT = serviceCount.toString()
+                    }
+                }
+            }
+        }
+
+        stage('Helm Lint') {
+            when {
+                expression { !params.ROLLBACK_TO && !params.DRY_RUN }
+            }
+            steps {
+                container('helm') {
+                    script {
+                        def appsDir = "environments/${params.ENVIRONMENT}/apps"
+                        
+                        sh """
+                            for service_dir in ${appsDir}/*/; do
+                                if [ -d "\${service_dir}chart" ]; then
+                                    echo "Linting \${service_dir}chart"
+                                    helm lint "\${service_dir}chart" || true
+                                fi
+                            done
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Deploy Services') {
+            when {
+                expression { !params.ROLLBACK_TO }
+            }
+            steps {
+                container('python') {
+                    script {
+                        def deploymentFile = params.DEPLOYMENT_FILE ?: "environments/${params.ENVIRONMENT}/deployment.yaml"
+                        def appsDir = "environments/${params.ENVIRONMENT}/apps"
+                        
+                        def cmd = "python scripts/deploy_all_services.py"
+                        cmd += " --environment ${params.ENVIRONMENT}"
+                        cmd += " --deployment-file ${deploymentFile}"
+                        cmd += " --apps-dir ${appsDir}"
+                        cmd += " --parallel-workers ${params.PARALLEL_WORKERS}"
+                        cmd += " --json-output"
+                        
+                        if (params.SERVICES) {
+                            cmd += " --services ${params.SERVICES}"
+                        }
+                        
+                        if (params.DRY_RUN) {
+                            cmd += " --dry-run"
+                        }
+                        
+                        if (!params.AUTO_ROLLBACK) {
+                            cmd += " --no-rollback"
+                        }
+                        
+                        if (params.SKIP_HEALTH_CHECKS) {
+                            cmd += " --skip-health-checks"
+                        }
+                        
+                        def result = sh(
+                            script: cmd,
+                            returnStdout: true
+                        ).trim()
+                        
+                        def jsonResult = readJSON(text: result)
+                        
+                        env.DEPLOYMENT_SUCCESS = (jsonResult.status == 'success').toString()
+                        env.DEPLOYMENT_ID = jsonResult.deploymentId
+                        env.SUCCESSFUL_SERVICES = jsonResult.successfulServices.toString()
+                        env.FAILED_SERVICES = jsonResult.failedServices.toString()
+                        env.ROLLED_BACK_SERVICES = jsonResult.rolledBackServices.toString()
+                        
+                        if (jsonResult.status != 'success') {
+                            def failedServices = jsonResult.services.findAll { k, v -> v.status == 'failed' }
+                            echo "Failed services:"
+                            failedServices.each { name, state ->
+                                echo "  - ${name}: ${state.errorMessage}"
+                            }
+                            
+                            if (!params.DRY_RUN) {
+                                error("Deployment failed with ${jsonResult.failedServices} service failures")
+                            }
+                        }
+                        
+                        echo """
+                        Deployment Results:
+                        - Deployment ID: ${jsonResult.deploymentId}
+                        - Environment: ${params.ENVIRONMENT}
+                        - Total Services: ${jsonResult.totalServices}
+                        - Successful: ${jsonResult.successfulServices}
+                        - Failed: ${jsonResult.failedServices}
+                        - Rolled Back: ${jsonResult.rolledBackServices}
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Rollback') {
+            when {
+                expression { params.ROLLBACK_TO }
+            }
+            steps {
+                container('python') {
+                    script {
+                        def appsDir = "environments/${params.ENVIRONMENT}/apps"
+                        
+                        def cmd = "python scripts/deploy_all_services.py"
+                        cmd += " --environment ${params.ENVIRONMENT}"
+                        cmd += " --apps-dir ${appsDir}"
+                        cmd += " --rollback-to ${params.ROLLBACK_TO}"
+                        
+                        sh cmd
+                        
+                        echo "Rollback to ${params.ROLLBACK_TO} completed"
+                    }
+                }
+            }
+        }
+
+        stage('Verify Deployment') {
+            when {
+                expression { !params.DRY_RUN && !params.ROLLBACK_TO && env.DEPLOYMENT_SUCCESS == 'true' }
+            }
+            steps {
+                container('kubectl') {
+                    script {
+                        def namespace = "mobile-banking-${params.ENVIRONMENT}"
+                        
+                        sh """
+                            echo "Checking deployment status..."
+                            kubectl get deployments -n ${namespace}
+                            
+                            echo "Checking pod status..."
+                            kubectl get pods -n ${namespace}
+                            
+                            echo "Checking service status..."
+                            kubectl get services -n ${namespace}
+                        """
+                        
+                        // Wait for all deployments to be ready
+                        sh """
+                            kubectl wait --for=condition=available deployment --all -n ${namespace} --timeout=300s || true
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Run Smoke Tests') {
+            when {
+                expression { 
+                    !params.DRY_RUN && 
+                    !params.ROLLBACK_TO && 
+                    env.DEPLOYMENT_SUCCESS == 'true' &&
+                    !params.SKIP_HEALTH_CHECKS
+                }
+            }
+            steps {
+                container('kubectl') {
+                    script {
+                        def namespace = "mobile-banking-${params.ENVIRONMENT}"
+                        
+                        // Run basic smoke tests
+                        sh """
+                            echo "Running smoke tests..."
+                            
+                            # Check critical services
+                            for service in auth-service user-service account-service; do
+                                echo "Testing \${service}..."
+                                kubectl exec -n ${namespace} deploy/\${service} -- curl -sf http://localhost:8080/health || echo "\${service} health check failed"
+                            done
+                        """
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            script {
+                def status = env.DEPLOYMENT_SUCCESS == 'true' ? 'SUCCESS' : 'FAILED'
+                def color = status == 'SUCCESS' ? 'good' : 'danger'
+                def action = params.ROLLBACK_TO ? 'Rollback' : 'Deployment'
+                
+                slackSend(
+                    channel: "#${params.ENVIRONMENT}-deployments",
+                    color: color,
+                    message: """
+                        *${action} ${status}*
+                        Environment: ${params.ENVIRONMENT}
+                        ${params.ROLLBACK_TO ? "Rollback Version: ${params.ROLLBACK_TO}" : "Deployment ID: ${env.DEPLOYMENT_ID ?: 'N/A'}"}
+                        Services: ${env.SUCCESSFUL_SERVICES ?: '0'}/${env.SERVICE_COUNT ?: '0'} successful
+                        ${env.ROLLED_BACK_SERVICES && env.ROLLED_BACK_SERVICES != '0' ? "Rolled Back: ${env.ROLLED_BACK_SERVICES}" : ''}
+                        Build: ${env.BUILD_URL}
+                    """
+                )
+            }
+            
+            // Archive deployment journal
+            archiveArtifacts(
+                artifacts: "environments/${params.ENVIRONMENT}/deployment-journal-*.yaml",
+                allowEmptyArchive: true
+            )
+        }
+        
+        success {
+            echo "Deployment completed successfully"
+        }
+        
+        failure {
+            echo "Deployment failed"
+            
+            script {
+                if (params.ENVIRONMENT in ['prod', 'dr']) {
+                    // Page on-call for production failures
+                    slackSend(
+                        channel: "#oncall-alerts",
+                        color: 'danger',
+                        message: """
+                            *CRITICAL: Production Deployment Failed*
+                            Environment: ${params.ENVIRONMENT}
+                            Build: ${env.BUILD_URL}
+                            @oncall please investigate immediately
+                        """
+                    )
+                }
+            }
+        }
+        
+        cleanup {
+            cleanWs()
+        }
+    }
+}

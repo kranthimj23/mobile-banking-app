@@ -1,0 +1,97 @@
+apiVersion: promo-repo/v1
+kind: EnvironmentConfiguration
+metadata:
+  name: mobile-banking-uat
+  environment: uat
+  description: User Acceptance Testing environment configuration
+  version: "1.0.0"
+
+namespace:
+  name: mobile-banking-uat
+  labels:
+    environment: uat
+    tier: staging
+
+cluster:
+  name: uat-cluster
+  region: us-east-1
+  provider: aws
+  kubernetesVersion: "1.28"
+
+resourceQuotas:
+  requests.cpu: "150"
+  requests.memory: "300Gi"
+  limits.cpu: "300"
+  limits.memory: "600Gi"
+  persistentvolumeclaims: "100"
+  services: "100"
+  secrets: "200"
+  configmaps: "200"
+
+serviceDefaults:
+  replicaCount: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  domain: uat-api.mobilebanking.com
+  tls:
+    enabled: true
+    secretName: uat-tls-secret
+
+externalServices:
+  database:
+    host: uat-postgres.internal.bank.com
+    port: 5432
+    sslMode: require
+  redis:
+    host: uat-redis.internal.bank.com
+    port: 6379
+    tls: true
+  kafka:
+    brokers:
+      - uat-kafka-1.internal.bank.com:9093
+      - uat-kafka-2.internal.bank.com:9093
+    securityProtocol: SASL_SSL
+
+secretManagement:
+  vaultPath: mobile-banking/uat
+  refreshInterval: 180s
+
+monitoring:
+  prometheus:
+    enabled: true
+    scrapeInterval: 15s
+  alerting:
+    enabled: true
+    slackChannel: "#uat-alerts"
+
+logging:
+  level: INFO
+  format: json
+  retention: 30d
+
+compliance:
+  auditLogging: true
+  dataEncryption: true
+
+deploymentPolicy:
+  requireApproval: true
+  approvers:
+    - uat-deployers
+  deploymentWindow:
+    enabled: false

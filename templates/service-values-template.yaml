@@ -1,0 +1,216 @@
+apiVersion: promo-repo/v1
+kind: ServiceValuesTemplate
+metadata:
+  name: service-values-template
+  description: Template for service values files in the promo-repo
+  version: "1.0.0"
+
+template: |
+  replicaCount: {{ .ReplicaCount | default 2 }}
+
+  image:
+    repository: {{ .ImageRegistry }}/{{ .ServiceName }}
+    pullPolicy: {{ .ImagePullPolicy | default "IfNotPresent" }}
+    tag: {{ .ImageTag | default "latest" }}
+
+  imagePullSecrets:
+    - name: {{ .ImagePullSecret | default "quay-pull-secret" }}
+
+  nameOverride: ""
+  fullnameOverride: ""
+
+  serviceAccount:
+    create: true
+    annotations: {}
+    name: ""
+
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "{{ .ServicePort | default 8080 }}"
+    prometheus.io/path: "/actuator/prometheus"
+
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    fsGroup: 1001
+
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1001
+    capabilities:
+      drop:
+        - ALL
+
+  service:
+    type: ClusterIP
+    port: {{ .ServicePort | default 8080 }}
+    targetPort: {{ .ServicePort | default 8080 }}
+
+  ingress:
+    enabled: {{ .IngressEnabled | default false }}
+    className: "nginx"
+    annotations: {}
+    hosts:
+      - host: {{ .ServiceName }}.{{ .Domain }}
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    limits:
+      cpu: {{ .ResourceLimitsCPU | default "1000m" }}
+      memory: {{ .ResourceLimitsMemory | default "1024Mi" }}
+    requests:
+      cpu: {{ .ResourceRequestsCPU | default "250m" }}
+      memory: {{ .ResourceRequestsMemory | default "512Mi" }}
+
+  autoscaling:
+    enabled: {{ .AutoscalingEnabled | default true }}
+    minReplicas: {{ .AutoscalingMinReplicas | default 2 }}
+    maxReplicas: {{ .AutoscalingMaxReplicas | default 10 }}
+    targetCPUUtilizationPercentage: {{ .AutoscalingTargetCPU | default 70 }}
+    targetMemoryUtilizationPercentage: {{ .AutoscalingTargetMemory | default 80 }}
+
+  nodeSelector: {}
+
+  tolerations: []
+
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                    - {{ .ServiceName }}
+            topologyKey: kubernetes.io/hostname
+
+  livenessProbe:
+    httpGet:
+      path: {{ .HealthCheckPath | default "/health" }}
+      port: {{ .ServicePort | default 8080 }}
+    initialDelaySeconds: {{ .LivenessInitialDelay | default 60 }}
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: {{ .ReadinessCheckPath | default "/ready" }}
+      port: {{ .ServicePort | default 8080 }}
+    initialDelaySeconds: {{ .ReadinessInitialDelay | default 30 }}
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+  env:
+    - name: SPRING_PROFILES_ACTIVE
+      value: "{{ .Environment }}"
+    - name: SERVER_PORT
+      value: "{{ .ServicePort | default 8080 }}"
+
+  envFrom:
+    - secretRef:
+        name: {{ .ServiceName }}-secrets
+    - configMapRef:
+        name: {{ .ServiceName }}-config
+
+  configMap:
+    enabled: true
+    data:
+      {{- range $key, $value := .ConfigMapData }}
+      {{ $key }}: {{ $value | quote }}
+      {{- end }}
+
+  secrets:
+    enabled: true
+    externalSecrets:
+      - name: {{ .ServiceName }}-secrets
+        secretStore: vault
+        path: mobile-banking/{{ .Environment }}/{{ .ServiceName }}/secrets
+
+  networkPolicy:
+    enabled: {{ .NetworkPolicyEnabled | default true }}
+    ingress:
+      - from:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: api-gateway
+        ports:
+          - protocol: TCP
+            port: {{ .ServicePort | default 8080 }}
+
+  podDisruptionBudget:
+    enabled: {{ .PDBEnabled | default true }}
+    minAvailable: {{ .PDBMinAvailable | default 1 }}
+
+defaults:
+  dev:
+    ReplicaCount: 1
+    AutoscalingEnabled: false
+    NetworkPolicyEnabled: false
+    PDBEnabled: false
+    ResourceLimitsCPU: "500m"
+    ResourceLimitsMemory: "512Mi"
+    ResourceRequestsCPU: "100m"
+    ResourceRequestsMemory: "256Mi"
+    LivenessInitialDelay: 30
+    ReadinessInitialDelay: 15
+    
+  sit:
+    ReplicaCount: 2
+    AutoscalingEnabled: true
+    AutoscalingMinReplicas: 2
+    AutoscalingMaxReplicas: 5
+    NetworkPolicyEnabled: true
+    PDBEnabled: true
+    PDBMinAvailable: 1
+    ResourceLimitsCPU: "750m"
+    ResourceLimitsMemory: "768Mi"
+    ResourceRequestsCPU: "150m"
+    ResourceRequestsMemory: "384Mi"
+    
+  uat:
+    ReplicaCount: 2
+    AutoscalingEnabled: true
+    AutoscalingMinReplicas: 2
+    AutoscalingMaxReplicas: 10
+    NetworkPolicyEnabled: true
+    PDBEnabled: true
+    PDBMinAvailable: 1
+    ResourceLimitsCPU: "1000m"
+    ResourceLimitsMemory: "1024Mi"
+    ResourceRequestsCPU: "200m"
+    ResourceRequestsMemory: "512Mi"
+    
+  prod:
+    ReplicaCount: 3
+    AutoscalingEnabled: true
+    AutoscalingMinReplicas: 3
+    AutoscalingMaxReplicas: 20
+    NetworkPolicyEnabled: true
+    PDBEnabled: true
+    PDBMinAvailable: 2
+    ResourceLimitsCPU: "1000m"
+    ResourceLimitsMemory: "1024Mi"
+    ResourceRequestsCPU: "250m"
+    ResourceRequestsMemory: "512Mi"
+    
+  dr:
+    ReplicaCount: 3
+    AutoscalingEnabled: true
+    AutoscalingMinReplicas: 3
+    AutoscalingMaxReplicas: 20
+    NetworkPolicyEnabled: true
+    PDBEnabled: true
+    PDBMinAvailable: 2
+    ResourceLimitsCPU: "1000m"
+    ResourceLimitsMemory: "1024Mi"
+    ResourceRequestsCPU: "250m"
+    ResourceRequestsMemory: "512Mi"

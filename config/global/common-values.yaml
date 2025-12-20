@@ -1,0 +1,130 @@
+apiVersion: promo-repo/v1
+kind: GlobalConfiguration
+metadata:
+  name: mobile-banking-global-config
+  description: Global configuration values applied across all services and environments
+  version: "1.0.0"
+
+imageDefaults:
+  registry: quay.io/mobilebanking
+  pullPolicy: IfNotPresent
+  pullSecrets:
+    - name: quay-pull-secret
+
+podDefaults:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    fsGroup: 1001
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1001
+    capabilities:
+      drop:
+        - ALL
+
+serviceDefaults:
+  type: ClusterIP
+  annotations:
+    prometheus.io/scrape: "true"
+
+ingressDefaults:
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
+resourceDefaults:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+probeDefaults:
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 60
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /ready
+      port: 8080
+    initialDelaySeconds: 30
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+autoscalingDefaults:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudgetDefaults:
+  enabled: true
+  minAvailable: 1
+
+networkPolicyDefaults:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: mobile-banking
+      ports:
+        - protocol: TCP
+          port: 8080
+
+affinityDefaults:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - "{{ .Release.Name }}"
+          topologyKey: kubernetes.io/hostname
+
+labels:
+  common:
+    app.kubernetes.io/part-of: mobile-banking
+    app.kubernetes.io/managed-by: promo-repo
+  
+annotations:
+  common:
+    deployment.kubernetes.io/revision: "{{ .Release.Revision }}"
+
+monitoring:
+  prometheus:
+    enabled: true
+    port: 8080
+    path: /actuator/prometheus
+  
+logging:
+  format: json
+  level: INFO
+
+tracing:
+  enabled: true
+  samplingRate: 0.1
+  endpoint: http://jaeger-collector.observability:14268/api/traces
+
+secretManagement:
+  provider: vault
+  vaultAddress: https://vault.internal.bank.com
+  authMethod: kubernetes
+  secretPathPrefix: mobile-banking

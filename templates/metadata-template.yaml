@@ -1,0 +1,89 @@
+apiVersion: promo-repo/v1
+kind: ServiceMetadataTemplate
+metadata:
+  name: service-metadata-template
+  description: Template for service metadata files in the promo-repo
+  version: "1.0.0"
+
+template: |
+  apiVersion: promo-repo/v1
+  kind: ServiceMetadata
+  metadata:
+    name: {{ .ServiceName }}
+    environment: {{ .Environment }}
+    aggregatedAt: {{ .AggregatedAt }}
+    
+  spec:
+    service:
+      name: {{ .ServiceName }}
+      description: {{ .Description }}
+      team: {{ .Team }}
+      category: {{ .Category }}
+      
+    chart:
+      name: {{ .ChartName }}
+      version: {{ .ChartVersion }}
+      appVersion: {{ .AppVersion }}
+      
+    source:
+      repository: {{ .Repository }}
+      branch: {{ .Branch }}
+      lastCommit: {{ .LastCommit }}
+      lastCommitDate: {{ .LastCommitDate }}
+      lastCommitAuthor: {{ .LastCommitAuthor }}
+      lastCommitMessage: {{ .LastCommitMessage }}
+      
+    image:
+      repository: {{ .ImageRepository }}
+      tag: {{ .ImageTag }}
+      digest: {{ .ImageDigest }}
+      builtAt: {{ .ImageBuiltAt }}
+      
+    dependencies:
+      {{- range .Dependencies }}
+      - name: {{ .Name }}
+        type: {{ .Type }}
+        required: {{ .Required }}
+      {{- end }}
+      
+    healthCheck:
+      endpoint: {{ .HealthCheckEndpoint }}
+      port: {{ .HealthCheckPort }}
+      
+    deployment:
+      lastDeployedAt: {{ .LastDeployedAt }}
+      lastDeployedBy: {{ .LastDeployedBy }}
+      deploymentId: {{ .DeploymentId }}
+      helmRevision: {{ .HelmRevision }}
+      
+    validation:
+      isValid: {{ .IsValid }}
+      errors:
+        {{- range .ValidationErrors }}
+        - {{ . }}
+        {{- end }}
+      warnings:
+        {{- range .ValidationWarnings }}
+        - {{ . }}
+        {{- end }}
+
+requiredFields:
+  - ServiceName
+  - Environment
+  - ChartVersion
+  - Repository
+  - Branch
+  - LastCommit
+  - ImageTag
+
+optionalFields:
+  - Description
+  - Team
+  - Category
+  - AppVersion
+  - ImageDigest
+  - Dependencies
+  - HealthCheckEndpoint
+  - HealthCheckPort
+  - ValidationErrors
+  - ValidationWarnings

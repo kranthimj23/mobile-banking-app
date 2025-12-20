@@ -1,0 +1,74 @@
+apiVersion: promo-repo/v1
+kind: ImageRegistryConfiguration
+metadata:
+  name: mobile-banking-image-registry
+  description: Image registry configuration for all environments
+  version: "1.0.0"
+
+registries:
+  primary:
+    name: quay
+    url: quay.io
+    organization: mobilebanking
+    authSecretName: quay-pull-secret
+    
+  internal:
+    name: internal-registry
+    url: registry.internal.bank.com
+    organization: mobile-banking
+    authSecretName: internal-registry-secret
+
+imagePromotionPolicy:
+  dev:
+    sourceRegistry: quay
+    tagPattern: "dev-{version}-{commit}"
+    allowLatest: true
+    requireDigest: false
+    
+  sit:
+    sourceRegistry: quay
+    tagPattern: "sit-{version}-{commit}"
+    allowLatest: false
+    requireDigest: false
+    promoteFrom: dev
+    
+  uat:
+    sourceRegistry: quay
+    tagPattern: "uat-{version}-{commit}"
+    allowLatest: false
+    requireDigest: true
+    promoteFrom: sit
+    
+  prod:
+    sourceRegistry: quay
+    tagPattern: "{version}"
+    allowLatest: false
+    requireDigest: true
+    promoteFrom: uat
+    
+  dr:
+    sourceRegistry: quay
+    tagPattern: "{version}"
+    allowLatest: false
+    requireDigest: true
+    promoteFrom: prod
+
+imageScanningPolicy:
+  enabled: true
+  provider: trivy
+  failOnCritical: true
+  failOnHigh: true
+  allowedVulnerabilities:
+    - CVE-2021-44228
+  scanTimeout: 300
+
+imageSigningPolicy:
+  enabled: true
+  provider: cosign
+  requireSignature:
+    dev: false
+    sit: false
+    uat: true
+    prod: true
+    dr: true
+  publicKeySecret: cosign-public-key

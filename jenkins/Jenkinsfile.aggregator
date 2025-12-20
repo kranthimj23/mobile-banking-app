@@ -1,0 +1,323 @@
+/**
+ * Jenkins Pipeline for Configuration Aggregation
+ * 
+ * This pipeline triggers the config_aggregator.py script to pull configurations
+ * from all service repositories and generate the consolidated deployment.yaml.
+ * 
+ * Triggers:
+ * - Webhook from service repository commits to main/master
+ * - Manual trigger with environment selection
+ * - Scheduled nightly aggregation
+ */
+
+pipeline {
+    agent {
+        kubernetes {
+            yaml '''
+                apiVersion: v1
+                kind: Pod
+                spec:
+                  containers:
+                  - name: python
+                    image: python:3.11-slim
+                    command:
+                    - cat
+                    tty: true
+                    resources:
+                      requests:
+                        memory: "512Mi"
+                        cpu: "500m"
+                      limits:
+                        memory: "1Gi"
+                        cpu: "1000m"
+                  - name: git
+                    image: alpine/git:latest
+                    command:
+                    - cat
+                    tty: true
+            '''
+        }
+    }
+
+    environment {
+        PROMO_REPO_URL = credentials('promo-repo-url')
+        GIT_CREDENTIALS = credentials('git-credentials')
+        QUAY_AUTH_TOKEN = credentials('quay-auth-token')
+        QUAY_URL = 'https://quay.io'
+        SLACK_WEBHOOK_URL = credentials('slack-webhook-url')
+    }
+
+    options {
+        timeout(time: 30, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timestamps()
+    }
+
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['dev', 'sit', 'uat', 'prod', 'dr'],
+            description: 'Target environment for configuration aggregation'
+        )
+        string(
+            name: 'SERVICES',
+            defaultValue: '',
+            description: 'Comma-separated list of services to aggregate (leave empty for all)'
+        )
+        booleanParam(
+            name: 'VALIDATE_ONLY',
+            defaultValue: false,
+            description: 'Run validation without generating output files'
+        )
+        choice(
+            name: 'PROMOTE_FROM',
+            choices: ['', 'dev', 'sit', 'uat', 'prod'],
+            description: 'Promote configurations from source environment (leave empty for fresh aggregation)'
+        )
+        booleanParam(
+            name: 'STRICT_VALIDATION',
+            defaultValue: true,
+            description: 'Enable strict validation mode'
+        )
+    }
+
+    triggers {
+        // Nightly aggregation for dev environment
+        cron('H 2 * * *')
+        
+        // Generic webhook trigger for service repository commits
+        GenericTrigger(
+            genericVariables: [
+                [key: 'SERVICE_NAME', value: '$.repository.name'],
+                [key: 'BRANCH', value: '$.ref'],
+                [key: 'COMMIT_SHA', value: '$.after']
+            ],
+            causeString: 'Triggered by commit to ${SERVICE_NAME}',
+            token: 'config-aggregator-webhook',
+            printContributedVariables: true,
+            printPostContent: true,
+            silentResponse: false,
+            regexpFilterText: '$BRANCH',
+            regexpFilterExpression: '^refs/heads/(main|master)$'
+        )
+    }
+
+    stages {
+        stage('Checkout Promo Repo') {
+            steps {
+                container('git') {
+                    script {
+                        checkout([
+                            $class: 'GitSCM',
+                            branches: [[name: '*/main']],
+                            userRemoteConfigs: [[
+                                url: env.PROMO_REPO_URL,
+                                credentialsId: 'git-credentials'
+                            ]]
+                        ])
+                    }
+                }
+            }
+        }
+
+        stage('Setup Python Environment') {
+            steps {
+                container('python') {
+                    sh '''
+                        pip install --upgrade pip
+                        pip install pyyaml requests
+                    '''
+                }
+            }
+        }
+
+        stage('Validate Parameters') {
+            steps {
+                script {
+                    if (params.PROMOTE_FROM && params.PROMOTE_FROM == params.ENVIRONMENT) {
+                        error("Cannot promote from ${params.PROMOTE_FROM} to the same environment")
+                    }
+                    
+                    if (params.ENVIRONMENT in ['prod', 'dr'] && !params.STRICT_VALIDATION) {
+                        echo "WARNING: Strict validation disabled for production environment"
+                    }
+                }
+            }
+        }
+
+        stage('Run Configuration Aggregation') {
+            steps {
+                container('python') {
+                    script {
+                        def cmd = "python scripts/config_aggregator.py"
+                        cmd += " --environment ${params.ENVIRONMENT}"
+                        cmd += " --inventory ./inventory/services.yaml"
+                        cmd += " --output-dir ./environments/${params.ENVIRONMENT}"
+                        cmd += " --quay-url ${env.QUAY_URL}"
+                        cmd += " --parallel-workers 10"
+                        cmd += " --json-output"
+                        
+                        if (params.SERVICES) {
+                            cmd += " --services ${params.SERVICES}"
+                        }
+                        
+                        if (params.VALIDATE_ONLY) {
+                            cmd += " --validate-only"
+                        }
+                        
+                        if (params.PROMOTE_FROM) {
+                            cmd += " --promote-from ${params.PROMOTE_FROM}"
+                        }
+                        
+                        if (!params.STRICT_VALIDATION) {
+                            cmd += " --no-strict"
+                        }
+                        
+                        def result = sh(
+                            script: cmd,
+                            returnStdout: true
+                        ).trim()
+                        
+                        def jsonResult = readJSON(text: result)
+                        
+                        env.AGGREGATION_SUCCESS = jsonResult.success.toString()
+                        env.SERVICES_PROCESSED = jsonResult.servicesProcessed.toString()
+                        env.SERVICES_SUCCESSFUL = jsonResult.servicesSuccessful.toString()
+                        env.SERVICES_FAILED = jsonResult.servicesFailed.toString()
+                        env.DEPLOYMENT_YAML_PATH = jsonResult.deploymentYamlPath ?: ''
+                        
+                        if (!jsonResult.success) {
+                            def errors = jsonResult.errors.join('\n')
+                            echo "Aggregation errors:\n${errors}"
+                            
+                            if (params.STRICT_VALIDATION) {
+                                error("Configuration aggregation failed with ${jsonResult.servicesFailed} service failures")
+                            }
+                        }
+                        
+                        echo """
+                        Aggregation Results:
+                        - Environment: ${params.ENVIRONMENT}
+                        - Services Processed: ${jsonResult.servicesProcessed}
+                        - Services Successful: ${jsonResult.servicesSuccessful}
+                        - Services Failed: ${jsonResult.servicesFailed}
+                        - Duration: ${jsonResult.durationSeconds}s
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Validate Generated Files') {
+            when {
+                expression { !params.VALIDATE_ONLY && env.AGGREGATION_SUCCESS == 'true' }
+            }
+            steps {
+                container('python') {
+                    script {
+                        def deploymentFile = "environments/${params.ENVIRONMENT}/deployment.yaml"
+                        
+                        if (!fileExists(deploymentFile)) {
+                            error("Deployment file not generated: ${deploymentFile}")
+                        }
+                        
+                        def deployment = readYaml(file: deploymentFile)
+                        
+                        if (deployment.kind != 'DeploymentManifest') {
+                            error("Invalid deployment manifest format")
+                        }
+                        
+                        def serviceCount = deployment.spec.services.size()
+                        echo "Generated deployment.yaml with ${serviceCount} services"
+                        
+                        // Validate minimum service count for production
+                        if (params.ENVIRONMENT in ['prod', 'dr'] && serviceCount < 60) {
+                            error("Production deployment requires at least 60 services, found ${serviceCount}")
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Commit Changes') {
+            when {
+                expression { !params.VALIDATE_ONLY && env.AGGREGATION_SUCCESS == 'true' }
+            }
+            steps {
+                container('git') {
+                    script {
+                        def timestamp = new Date().format("yyyy-MM-dd HH:mm:ss")
+                        def commitMsg = "chore(${params.ENVIRONMENT}): Update configurations - ${timestamp}"
+                        
+                        if (params.PROMOTE_FROM) {
+                            commitMsg = "chore(${params.ENVIRONMENT}): Promote from ${params.PROMOTE_FROM} - ${timestamp}"
+                        }
+                        
+                        sh """
+                            git config user.email "jenkins@mobilebanking.com"
+                            git config user.name "Jenkins CI"
+                            git add environments/${params.ENVIRONMENT}/
+                            git commit -m "${commitMsg}" || echo "No changes to commit"
+                            git push origin main
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Trigger Deployment Pipeline') {
+            when {
+                expression { 
+                    !params.VALIDATE_ONLY && 
+                    env.AGGREGATION_SUCCESS == 'true' && 
+                    params.ENVIRONMENT == 'dev'
+                }
+            }
+            steps {
+                script {
+                    build(
+                        job: 'mobile-banking-deploy',
+                        parameters: [
+                            string(name: 'ENVIRONMENT', value: params.ENVIRONMENT),
+                            string(name: 'DEPLOYMENT_FILE', value: env.DEPLOYMENT_YAML_PATH)
+                        ],
+                        wait: false
+                    )
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            script {
+                def status = env.AGGREGATION_SUCCESS == 'true' ? 'SUCCESS' : 'FAILED'
+                def color = status == 'SUCCESS' ? 'good' : 'danger'
+                
+                slackSend(
+                    channel: "#${params.ENVIRONMENT}-deployments",
+                    color: color,
+                    message: """
+                        *Configuration Aggregation ${status}*
+                        Environment: ${params.ENVIRONMENT}
+                        Services: ${env.SERVICES_SUCCESSFUL}/${env.SERVICES_PROCESSED} successful
+                        Build: ${env.BUILD_URL}
+                    """
+                )
+            }
+        }
+        
+        success {
+            echo "Configuration aggregation completed successfully"
+        }
+        
+        failure {
+            echo "Configuration aggregation failed"
+        }
+        
+        cleanup {
+            cleanWs()
+        }
+    }
+}
